@@ -375,9 +375,9 @@ class hardwareInterface():
         self.evCdMversion = 0               # CAN-ID 0x102 EV CHAdeMO version code
         self.targetBatteryVoltage = 0       # charging loop voltage and current requests
         self.chargeCurrentRequest = 0
-        self.evFaultBits =                  # EV fault bits
+        self.evFaultBits =  0               # EV fault bits
         self.evStatusBits = 0               # EV status bits
-        self.evStateOfCharge = 50.0         # for charger simulation (float because factor=100/255)
+        self.evStateOfCharge = 10.0         # for charger simulation (float because factor=100/255)
 
         self.lastReceptionTime = 0.0        # last time EV requested current from the charger
 
@@ -388,6 +388,8 @@ class hardwareInterface():
         self.thresholdVoltage = 0           # this is the maximum charger will use (for protection of the EV)
 
         self.evseCdMversion = 1             # CAN-ID 0x109 - EVSE CHAdeMO version (see codes above)
+        self.evseStatus = 0x04              # charger status. 0x04 asserts connector locked (+0x20 shuts down)
+        self.evseFault = False              # set True to assert charger fault and shut charging down
         self.chargerVoltage = 0             # _actual_ voltage and current being delivered in response to the EV 0x102
         self.chargerCurrent = 0             # requests and the (simulated) charger response on each scan
         
@@ -573,6 +575,9 @@ class hardwareInterface():
                     self.addToTrace("0x100: socPercentFactor = %d " % new_value)
                     self.socPercentFactor = new_value
 
+                # send message (charger parameters) 0x108 after 0x102 (EV limits) received
+                self.canSend0x108() 
+
 
             if message.arbitration_id == 0x101:
                 new_value = message.data[2]
@@ -624,9 +629,7 @@ class hardwareInterface():
                         self.addToTrace("0x102: evStateOfCharge = %f %%" % new_value)
                         self.evStateOfCharge = new_value
 
-                # send messages 0x108 and 0x109 after 0x102 received
-                self.canSend0x108() 
-                sleep(0.002)
+                # send message 0x109 (charger actual outputs) after 0x102 (EV requests) received
                 self.canSend0x109()
  
         # if no CAN-ID 0x102 (chargeCurrentRequest) was received for over a second, time out and shut charging down
@@ -655,10 +658,13 @@ class hardwareInterface():
     # self.chargerVoltage and self.chargerCurrent are updated from the charger simulation above
     def canSend0x109(self):
         # construct CAN message 0x109 and send it once CAN-ID 0x102 has been received
-        status = 4    # always report connector locked (adapter has no lock at present)
+        # self.evseStatus = 0x04        # initialised to always report connector locked (adapter has no lock at present)
+        if self.evseFault:              # setting this will shut down the charging loop
+            self.evseStatus |= 0x20     # setting Fault bit in Status shuts charging down
+                 
         cv_lo = int(self.chargerVoltage) & 0xFF
         cv_hi = int(self.chargerVoltage) >> 8
-        msg = can.Message(arbitration_id=0x109, data=[self.evseCdMversion, cv_lo, cv_hi, self.chargerCurrent, 0, status, 0, 0], is_extended_id=False)
+        msg = can.Message(arbitration_id=0x109, data=[self.evseCdMversion, cv_lo, cv_hi, self.chargerCurrent, 0, self.evseStatus, 0, 0], is_extended_id=False)
         self.canbus.send(msg)
 
     # The next two functions are only called by the charger simulation function, and by the test routine __main__ 
@@ -737,6 +743,7 @@ if __name__ == "__main__":
     print("Testing hardwareInterface for ~18s...")
     # create instance of hardwareInterface
     hw = hardwareInterface(hwAddToTrace)
+    hw.evseFault = False                    # set False initially
     hw.plugged_in = True                    # charging session starts
     
     # set Charger Parameters (maxVoltage, maxCurrent) that it is able to supply.  These do not change during
@@ -747,16 +754,16 @@ if __name__ == "__main__":
     hw.setChargerVoltageAndCurrent(0, 0)    # set initial charger output voltage & current to zero
        
     # the following loop is structured so that at various points parameters can be changed, and the EV response
-    # monitored for timeouts, etc.  Initially, the loop is set to run for 450 mainfunction scans at ~31mS/scan
+    # monitored for timeouts, etc.  Initially, the loop is set to run for 600 mainfunction scans at ~31mS/scan
     # which is approximately 18secs. Inject comments into the trace by printing strings starting with '#'
     try:
-        for scan in range(0, 600):  # 600 * 30mS ~= 18.0sec
+        for scan in range(0, 600):  # 600 * 30mS ~18.0sec
                  
             hw.mainfunction()               # poll hardwareInterface (GPIO and CAN-bus) on each scan
             hw.simulateChargerResponse()    # simulate charger response to current & voltage requests
 
             # actions initiated at specific scan times  (scan_count * 30mS)               
-            if (scan==0):           # print heading at start of log
+            if(scan==0):                    # print heading at start of log
                 hwAddToTrace("# Start polling hardwareInterface to read GPIO inputs and monitor CAN-bus")
                 hw.setSS1_On()      # activate charge signal d1/SS1 to start CAN comms from EV
             
@@ -766,10 +773,13 @@ if __name__ == "__main__":
             else:
                 hw.setSS2_Off()
 
-            if (scan==525):         # set EV current demand to zero 
+            if(scan==525):                  # set EV current demand to zero
+                hw.evseFault = True         # shut charging down 
                 hw.setChargerVoltageAndCurrent(0, 0)
-                hw.setSS2_Off()     # EVSE disables d2/SS2 charge signal and EV contactors
-                hw.setSS1_Off()     # EVSE disables d1/SS1 charge signal and CAN comms
+
+            if(scan== 530):
+                hw.setSS2_Off()             # EVSE disables d2/SS2 charge signal and EV contactors
+                hw.setSS1_Off()             # EVSE disables d1/SS1 charge signal and CAN comms
                 
             # scan time reduced to 10mS to examine EV startup times
             sleep(0.030)             # wait for approx. scan time. ie 30mS sleep + 1mS? computation
