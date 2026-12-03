@@ -658,9 +658,9 @@ class hardwareInterface():
     # self.chargerVoltage and self.chargerCurrent are updated from the charger simulation above
     def canSend0x109(self):
         # construct CAN message 0x109 and send it once CAN-ID 0x102 has been received
-        # self.evseStatus = 0x04        # initialised to always report connector locked (adapter has no lock at present)
-        if self.evseFault:              # setting this will shut down the charging loop
-            self.evseStatus |= 0x20     # setting Fault bit in Status shuts charging down
+        # self.evseStatus = 0x04        # initialised to always report connector locked (adapter has no physical lock at present)
+        if self.evseFault:              # setting this will shut down the charging loop...
+            self.evseStatus |= 0x20     # ...via setting Fault bit in evseStatus flags sent to EV
                  
         cv_lo = int(self.chargerVoltage) & 0xFF
         cv_hi = int(self.chargerVoltage) >> 8
@@ -765,7 +765,7 @@ if __name__ == "__main__":
             # actions initiated at specific scan times  (scan_count * 30mS)               
             if(scan==0):                    # print heading at start of log
                 hwAddToTrace("# Start polling hardwareInterface to read GPIO inputs and monitor CAN-bus")
-                hw.setSS1_On()      # activate charge signal d1/SS1 to start CAN comms from EV
+                hw.setSS1_On()              # activate charge signal d1/SS1 to start CAN comms from EV
             
             if(hw.evChargePermit == 1):     # when EV sets hardware ChargePermit (pin_k)...
                 if(hw.evStatusBits & 0x01) == 0x01: # AND CAN status for ChargePermit is also set
@@ -774,7 +774,7 @@ if __name__ == "__main__":
                 hw.setSS2_Off()
 
             if(scan==525):                  # set EV current demand to zero
-                hw.evseFault = True         # shut charging down 
+                hw.evseFault = True         # shut charging down via 0x109 evseStatus bits
                 hw.setChargerVoltageAndCurrent(0, 0)
 
             if(scan== 530):
