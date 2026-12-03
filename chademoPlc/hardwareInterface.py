@@ -741,6 +741,7 @@ if __name__ == "__main__":
     # and understood, a simpler test function can be used
     
     print("Testing hardwareInterface for ~18s...")
+    sleep(20.0)     # Wait until ready...
     # create instance of hardwareInterface
     hw = hardwareInterface(hwAddToTrace)
     hw.evseFault = False                    # set False initially
