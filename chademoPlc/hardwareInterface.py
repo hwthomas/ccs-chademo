@@ -300,6 +300,10 @@ class hardwareInterface():
     def initPorts(self):        # no ports required
         pass
 
+
+# ----------------     hardwareInterface class initialisation and variable definitions     -------------------
+
+
     def __init__(self, callbackAddToTrace=None, callbackShowStatus=None, homeplughandler=None, mode=C_PEV_MODE):
         self.callbackAddToTrace = callbackAddToTrace
         self.callbackShowStatus = callbackShowStatus
@@ -393,8 +397,8 @@ class hardwareInterface():
         self.chargerVoltage = 0             # _actual_ voltage and current being delivered in response to the EV 0x102
         self.chargerCurrent = 0             # requests and the (simulated) charger response on each scan
         
-        self.voltage_out = 0    # the latest charger simulation output voltage and current values 
-        self.current_out = 0    # these are saved in order to calculate the filtered outputs
+        self.voltage_out = 0.0              # the latest charger simulation output voltage and current values 
+        self.current_out = 0.0              # these are saved in order to calculate the filtered outputs
                    
         # end of CHAdeMO current variables
 
@@ -540,7 +544,10 @@ class hardwareInterface():
             if (self.plugged_in is not None and self.plugged_in == False and
                     self.inletVoltage < 50):
                 sys.exit(0)
- 
+
+
+# ---------------------------     Start of mainfunctuon_chademo     ----------------------------
+
     def mainfunction_chademo(self):
         # GPIO and CAN-bus updates
         self.readEVchargePermit()       # poll EVchargePermit GPIO input (signal k) on each scan
@@ -553,6 +560,7 @@ class hardwareInterface():
         #
         if message:
             self.canActive = True       # something is happening on the EV CAN-bus...
+ 
             # Decode these CHAdeMO messages to update the EV variables, and send back simulatedCharger values
             if message.arbitration_id == 0x100:
                 new_value = message.data[0]
@@ -629,7 +637,7 @@ class hardwareInterface():
                         self.addToTrace("0x102: evStateOfCharge = %f %%" % new_value)
                         self.evStateOfCharge = new_value
 
-                # send message 0x109 (charger actual outputs) after 0x102 (EV requests) received
+                # send message 0x109 (charger actual outputs) after 0x102 (EV charge loop requests) received
                 self.canSend0x109()
  
         # if no CAN-ID 0x102 (chargeCurrentRequest) was received for over a second, time out and shut charging down
@@ -639,13 +647,10 @@ class hardwareInterface():
             self.accuMaxCurrent = 0
             self.canActive = False 
 
-
-# -----------------------------     Start of charger simulation and test functions      -----------------------------
-    
     # send CAN message 0x108 to the EV with the Charger parameters (self.maxChargerVoltage, self.maxChargerCurrent)
     # this message must be send *after* CAN message 0x100 has been received from the EV with *its* parameters           
     def canSend0x108(self):
-        # construct CAN message 0x108 and send it once CAN-ID 0x100 has been received
+        # construct and send CAN message 0x108
         self.thresholdVoltage = int(min(self.maxBatteryVoltage, self.maxChargerVoltage))     # minimum of what EV 'needs' and what charger can supply
         thr_lo = int(self.thresholdVoltage) & 0xFF
         thr_hi = int(self.thresholdVoltage) >> 8
@@ -657,35 +662,40 @@ class hardwareInterface():
     # sent via the simulated charger response function to produce the 'actual' charger output current and voltage 
     # self.chargerVoltage and self.chargerCurrent are updated from the charger simulation above
     def canSend0x109(self):
-        # construct CAN message 0x109 and send it once CAN-ID 0x102 has been received
+        # construct and send CAN message 0x109
         # self.evseStatus = 0x04        # initialised to always report connector locked (adapter has no physical lock at present)
         if self.evseFault:              # setting this will shut down the charging loop...
             self.evseStatus |= 0x20     # ...via setting Fault bit in evseStatus flags sent to EV
+        else:
+            self.evseStatus &= ~0x20    # ...or clearing Fault bit in evseStatus
                  
         cv_lo = int(self.chargerVoltage) & 0xFF
         cv_hi = int(self.chargerVoltage) >> 8
-        msg = can.Message(arbitration_id=0x109, data=[self.evseCdMversion, cv_lo, cv_hi, self.chargerCurrent, 0, self.evseStatus, 0, 0], is_extended_id=False)
+        msg = can.Message(arbitration_id=0x109, data=[self.evseCdMversion, cv_lo, cv_hi, int(self.chargerCurrent), 0, self.evseStatus, 0, 0], is_extended_id=False)
         self.canbus.send(msg)
 
+
+# -----------------------------     Start of charger simulation and test functions      -----------------------------
+    
     # The next two functions are only called by the charger simulation function, and by the test routine __main__ 
     # note that they depend on CAN variables being compared, so these are initialised to valid values, and NOT 'None'
     
     def setChargerParameters(self, maxVoltage, maxCurrent):
-        # if maxVoltage or maxCurrent changes, log this to trace
+        # if maxVoltage or maxCurrent changes, log this to trace for 0x108 message
         if(self.maxChargerVoltage != maxVoltage):
-            self.addToTrace("Setting charger _available_ Voltage = %d V" % maxVoltage)
+            self.addToTrace("0x108: charger _available_ Voltage = %d V" % maxVoltage)
             self.maxChargerVoltage = int(maxVoltage)
         if(self.maxChargerCurrent != maxCurrent):
-            self.addToTrace("Setting charger _available_ Current = %d A" % maxCurrent)
+            self.addToTrace("0x108: charger _available_ Current = %d A" % maxCurrent)
             self.maxChargerCurrent = int(maxCurrent)
 
     def setChargerVoltageAndCurrent(self, voltageNow, currentNow):
-        # if voltageNow or currentNow changes, log this to trace
+        # if voltageNow or currentNow changes, log this to trace for 0x109 message
         if(self.chargerVoltage != voltageNow):
-            self.addToTrace("Setting charger _actual_ Voltage = %d V" % voltageNow)
+            self.addToTrace("0x109: charger Voltage = %d V" % voltageNow)
             self.chargerVoltage = int(voltageNow)
         if(self.chargerCurrent != currentNow):
-            self.addToTrace("Setting charger _actual_ Current = %d A" % currentNow)
+            self.addToTrace("0x109: charger Current = %d A" % currentNow)
             self.chargerCurrent = int(currentNow)
 
     def estimatedLBCvolts(self, soc_percent):
@@ -709,9 +719,9 @@ class hardwareInterface():
         current_in = self.chargeCurrentRequest    # updated by CAN message 0x102 from the EV
         # process the current requests with a simple first-order filter
         if(current_in > 0):   
-            self.current_out = int(self.chargerCurrent * 0.9 + current_in * 0.1)    # normal 10-sample filter
+            self.current_out = self.chargerCurrent * 0.9 + current_in * 0.1     # normal 10-sample filter
         else:
-            self.current_out = int(self.chargerCurrent * 0.2 + current_in * 0.8)    # more rapid shutdown
+            self.current_out = self.chargerCurrent * 0.2 + current_in * 0.8     # more rapid shutdown
 
         # estimate the charger output voltage from LBC battery volts + (current * internal resistance)
         internalResistance = 0.15      # calculated value based on DALA Nissan Leaf charging logs
@@ -724,8 +734,6 @@ pass    # end of class hardwareInterface
 
 
 # -----------------------------     Start of main program test loop      ----------------------------
-
-startTime_ms = round(time()*1000)
 
 # This specific 'addToTrace' function is used when hardwareInterface (test) class instance is created
 
@@ -741,17 +749,21 @@ if __name__ == "__main__":
     # and understood, a simpler test function can be used
     
     print("Testing hardwareInterface for ~18s...")
-    sleep(20.0)     # Wait until ready...
+    sleep(20.0)     # Wait until ready, monitoring at car...
+    
     # create instance of hardwareInterface
     hw = hardwareInterface(hwAddToTrace)
+    
+    startTime_ms = round(time()*1000)       # start test clock
+
     hw.evseFault = False                    # set False initially
     hw.plugged_in = True                    # charging session starts
     
     # set Charger Parameters (maxVoltage, maxCurrent) that it is able to supply.  These do not change during
     # a charging session, and are sent to the vehicle with CAN message 0x108 after the EV requirements have
     # been received via CAN messages 0x100, 0x101, and 0x102
-    hw.setChargerParameters(500, 135)
     
+    hw.setChargerParameters(450, 135)       # Set Charger limits a little above Nissan Leaf requirements
     hw.setChargerVoltageAndCurrent(0, 0)    # set initial charger output voltage & current to zero
        
     # the following loop is structured so that at various points parameters can be changed, and the EV response

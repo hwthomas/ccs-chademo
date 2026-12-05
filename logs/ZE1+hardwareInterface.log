@@ -11,6 +11,7 @@ Testing hardwareInterface for ~20s...
 [0ms] [CHADEMO_INTERFACE] Setting charger 'available' Current = 135 A
 [0ms] [CHADEMO_INTERFACE] GPIO.pin_k evChargePermit = 0
 [1ms] # Start polling hardwareInterface to read GPIO inputs and monitor CAN-bus
+
 [1ms] [CHADEMO_INTERFACE] Switching Charge Signal SS1 ON
 [91ms] [CHADEMO_INTERFACE] 0x100: minChargerCurrent = 6 A
 [91ms] [CHADEMO_INTERFACE] 0x100: minBatteryVoltage = 0 V
@@ -30,8 +31,10 @@ Testing hardwareInterface for ~20s...
 [246ms] [CHADEMO_INTERFACE] 0x102 evStateOfCharge = 1 %
 [2127ms] [CHADEMO_INTERFACE] 0x102 evStateOfCharge = 33 %
 [2621ms] [CHADEMO_INTERFACE] 0x101 maximum charge time = 88 mins
+
 [2683ms] [CHADEMO_INTERFACE] GPIO.pin_k evChargePermit = 1
 [2683ms] [CHADEMO_INTERFACE] Switching Charge Signal SS2 ON
+
 [3638ms] [CHADEMO_INTERFACE] 0x102 evStatusBits = 89
 [4633ms] [CHADEMO_INTERFACE] 0x102 evStatusBits = 81
 [6250ms] [CHADEMO_INTERFACE] 0x102 chargeCurrentRequest = 1 A
@@ -56,6 +59,7 @@ Testing hardwareInterface for ~20s...
 [8244ms] [CHADEMO_INTERFACE] 0x102 chargeCurrentRequest = 35 A
 [8431ms] [CHADEMO_INTERFACE] 0x102 chargeCurrentRequest = 36 A
 [8648ms] [CHADEMO_INTERFACE] 0x102 chargeCurrentRequest = 37 A
+
 [8712ms] [CHADEMO_INTERFACE] GPIO.pin_k evChargePermit = 0
 [8712ms] [CHADEMO_INTERFACE] Switching Charge Signal SS2 OFF
 [8742ms] [CHADEMO_INTERFACE] 0x102 chargeCurrentRequest = 0 A
