@@ -394,10 +394,10 @@ class hardwareInterface():
         self.evseCdMversion = 1             # CAN-ID 0x109 - EVSE CHAdeMO version (see codes above)
         self.evseStatus = 0x04              # charger status. 0x04 asserts connector locked (+0x20 shuts down)
         self.evseFault = False              # set True to assert charger fault and shut charging down
-        self.chargerVoltage = 0             # _actual_ voltage and current being delivered in response to the EV 0x102
-        self.chargerCurrent = 0             # requests and the (simulated) charger response on each scan
+        self.chargerVoltage = 0             # _actual_ voltage and current being delivered in response to the EV 0x102 (integer)
+        self.chargerCurrent = 0             # requests and the (simulated) charger response on each scan (integer)
         
-        self.voltage_out = 0.0              # the latest charger simulation output voltage and current values 
+        self.voltage_out = 0.0              # the latest charger simulation output voltage and current values (floats)
         self.current_out = 0.0              # these are saved in order to calculate the filtered outputs
                    
         # end of CHAdeMO current variables
@@ -583,7 +583,7 @@ class hardwareInterface():
                     self.addToTrace("0x100: socPercentFactor = %d " % new_value)
                     self.socPercentFactor = new_value
 
-                # send message (charger parameters) 0x108 after 0x102 (EV limits) received
+                # send message (charger parameters) 0x108 after 0x100 (EV limits) received
                 self.canSend0x108() 
 
 
@@ -659,8 +659,8 @@ class hardwareInterface():
     
     # send CAN message 0x109 to the EV with charging loop actual values (self.voltage_out, self.current_out)
     # this message must be send *after* CAN message 0x102 from the EV with its voltage and current requests, which will be
-    # sent via the simulated charger response function to produce the 'actual' charger output current and voltage 
-    # self.chargerVoltage and self.chargerCurrent are updated from the charger simulation above
+    # sent via the simulated charger response function to produce the 'actual' charger output current and voltage. 
+    # self.chargerVoltage and self.chargerCurrent are rounded and updated by the charger simulation (below)
     def canSend0x109(self):
         # construct and send CAN message 0x109
         # self.evseStatus = 0x04        # initialised to always report connector locked (adapter has no physical lock at present)
@@ -684,19 +684,19 @@ class hardwareInterface():
         # if maxVoltage or maxCurrent changes, log this to trace for 0x108 message
         if(self.maxChargerVoltage != maxVoltage):
             self.addToTrace("0x108: charger _available_ Voltage = %d V" % maxVoltage)
-            self.maxChargerVoltage = int(maxVoltage)
+            self.maxChargerVoltage = round(maxVoltage)
         if(self.maxChargerCurrent != maxCurrent):
             self.addToTrace("0x108: charger _available_ Current = %d A" % maxCurrent)
-            self.maxChargerCurrent = int(maxCurrent)
+            self.maxChargerCurrent = round(maxCurrent)
 
     def setChargerVoltageAndCurrent(self, voltageNow, currentNow):
-        # if voltageNow or currentNow changes, log this to trace for 0x109 message
-        if(self.chargerVoltage != voltageNow):
+        # if voltageNow or currentNow changes by >= 0.5, log this to trace for 0x109 message
+        if(abs(voltageNow - self.chargerVoltage) >= 0.5):
             self.addToTrace("0x109: charger Voltage = %d V" % voltageNow)
-            self.chargerVoltage = int(voltageNow)
-        if(self.chargerCurrent != currentNow):
+            self.chargerVoltage = round(voltageNow)     # round to nearest int
+        if(abs(currentNow - self.chargerCurrent) >= 0.5):
             self.addToTrace("0x109: charger Current = %d A" % currentNow)
-            self.chargerCurrent = int(currentNow)
+            self.chargerCurrent = round(currentNow)     # round to nearest int
 
     def estimatedLBCvolts(self, soc_percent):
         soc = max(0, min(soc_percent, 100))
@@ -749,7 +749,7 @@ if __name__ == "__main__":
     # and understood, a simpler test function can be used
     
     print("Testing hardwareInterface for ~18s...")
-    sleep(20.0)     # Wait until ready, monitoring at car...
+    sleep(20.0)     # Wait until ready for observing at car...
     
     # create instance of hardwareInterface
     hw = hardwareInterface(hwAddToTrace)
@@ -794,7 +794,6 @@ if __name__ == "__main__":
                 hw.setSS2_Off()             # EVSE disables d2/SS2 charge signal and EV contactors
                 hw.setSS1_Off()             # EVSE disables d1/SS1 charge signal and CAN comms
                 
-            # scan time reduced to 10mS to examine EV startup times
             sleep(0.030)             # wait for approx. scan time. ie 30mS sleep + 1mS? computation
 
     except KeyboardInterrupt:       # ctrl-C quits if all else fails!
