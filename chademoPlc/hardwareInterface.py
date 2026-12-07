@@ -636,8 +636,13 @@ class hardwareInterface():
                     if(self.evStateOfCharge != new_value):
                         self.addToTrace("0x102: evStateOfCharge = %f %%" % new_value)
                         self.evStateOfCharge = new_value
+                        # also display estimated LBCvolts from voltag vs SOC% graph
+                        lbcVolts = self.estimatedLBCvolts(self.evStateOfCharge)
+                        self.addToTrace("estimatedLBCvolts from SOC% = %f %%" % lbcVolts)
 
-                # send message 0x109 (charger actual outputs) after 0x102 (EV charge loop requests) received
+                # send messages 0x108 and 0x109 (charger actual outputs) after 0x102 (EV charge loop requests) received
+                self.canSend0x108() 
+                sleep(0.002)        # wait 2mS
                 self.canSend0x109()
  
         # if no CAN-ID 0x102 (chargeCurrentRequest) was received for over a second, time out and shut charging down
