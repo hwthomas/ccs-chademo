@@ -750,7 +750,10 @@ if __name__ == "__main__":
     
     # sleep(20.0)     # Wait until ready for observing at car...
 
-    print("Testing hardwareInterface for ~18s...")
+    startTime_ms = round(time()*1000)       # start test clock
+
+
+    print("Testing hardwareInterface for ~15s...")
     # create instance of hardwareInterface
     hw = hardwareInterface(hwAddToTrace)
     hw.evseFault = False                    # set False initially
@@ -766,7 +769,6 @@ if __name__ == "__main__":
     # monitored for timeouts, etc.  Initially, the loop is set to run for 500 mainfunction scans at ~31mS/scan
     # which is approximately 15secs. Inject comments into the trace by printing strings starting with '#'
 
-    startTime_ms = round(time()*1000)       # start test clock
     try:
         for scan in range(0, 500):  # 500 * 30mS ~15.0sec
                  
