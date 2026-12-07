@@ -393,7 +393,7 @@ class hardwareInterface():
 
         self.evseCdMversion = 1             # CAN-ID 0x109 - EVSE CHAdeMO version (see codes above)
         self.evseStatus = 0x04              # charger status. 0x04 asserts connector locked (+0x20 shuts down)
-        self.evseFault = False              # set True to assert charger fault and shut charging down
+        self.evseStopCharge = False         # set True to assert charger StopCharging flag and shut charging down via EV
         self.chargerVoltage = 0             # _actual_ voltage and current being delivered in response to the EV 0x102
         self.chargerCurrent = 0             # requests and the (simulated) charger response on each scan 
         
@@ -664,10 +664,10 @@ class hardwareInterface():
     def canSend0x109(self):
         # construct and send CAN message 0x109
         # self.evseStatus = 0x04        # initialised to always report connector locked (adapter has no physical lock at present)
-        if self.evseFault:              # setting this will shut down the charging loop...
-            self.evseStatus |= 0x22     # ...via setting Fault and Stop bits in evseStatus flags sent to EV
+        if self.evseStopCharge:         # setting this will shut down the charging loop...
+            self.evseStatus |= 0x20     # ...via setting StopCharge bit in evseStatus flags sent to EV
         else:
-            self.evseStatus &= ~0x22    # ...or clearing Fault and Stop bits in evseStatus
+            self.evseStatus &= ~0x20    # ...or clearing StopCharge bit in evseStatus
                  
         cv_lo = int(self.chargerVoltage) & 0xFF
         cv_hi = int(self.chargerVoltage) >> 8
@@ -756,21 +756,22 @@ if __name__ == "__main__":
     print("Testing hardwareInterface for ~15s...")
     # create instance of hardwareInterface
     hw = hardwareInterface(hwAddToTrace)
-    hw.evseFault = False                    # set False initially
+    hw.evseStopCharge = False               # set False initially
     hw.plugged_in = True                    # charging session starts
+    hwAddToTrace("Test run with charger CdMversion =  %X" % hw.evseCdMversion)
     
     # set Charger Parameters (maxVoltage, maxCurrent) that it is able to supply.  These do not change during
     # a charging session, and are sent to the vehicle with CAN message 0x108 after the EV requirements have
     # been received via CAN messages 0x100, 0x101, and 0x102
-    hw.setChargerParameters(440, 135)       # Set Charger limits a little above Nissan Leaf requirements
+    hw.setChargerParameters(440, 130)       # Set Charger limits a little above Nissan Leaf requirements
     hw.setChargerVoltageAndCurrent(0, 0)    # set initial charger output voltage & current to zero
        
     # the following loop is structured so that at various points parameters can be changed, and the EV response
-    # monitored for timeouts, etc.  Initially, the loop is set to run for 500 mainfunction scans at ~31mS/scan
-    # which is approximately 15secs. Inject comments into the trace by printing strings starting with '#'
+    # monitored for timeouts, etc.  Initially, the loop is set to run for 400 mainfunction scans at ~31mS/scan
+    # which is approximately 12secs. Inject comments into the trace by printing strings starting with '#'
 
     try:
-        for scan in range(0, 500):  # 500 * 30mS ~15.0sec
+        for scan in range(0, 400):  # 400 * 30mS ~15.0sec
                  
             hw.mainfunction()               # poll hardwareInterface (GPIO and CAN-bus) on each scan
             hw.simulateChargerResponse()    # simulate charger response to current & voltage requests
@@ -784,16 +785,16 @@ if __name__ == "__main__":
                 if(hw.evStatusBits & 0x01) == 0x01: # AND CAN status for ChargePermit is also set
                     hw.setSS2_On()          # automatically enable EV contactors 
             else:
-                hw.setSS2_Off()
+                hw.setSS2_Off()             # disable contactors until both conditions True
 
-            if(scan==425):                  # set EVSE fault and see what EV respone is
-                hwAddToTrace(" Set evseFault/StopCharging flags")
-                hw.evseFault = True         # shut charging down? via 0x109 evseStatus bits
+            if(scan==325):                  # set EVSE fault and see what EV respone is
+                hwAddToTrace(" Set evseStopCharge flag")
+                hw.evseStopCharge = True    # shut charging down via 0x109 evseStatus bits
 
-            if(scan== 475):                 # brute force shutdown by disabling contactors
+            if(scan== 375):                 # brute force shutdown by disabling contactors
                 hw.setSS2_Off()             # EVSE disables d2/SS2 charge signal and EV contactors
                 
-            if(scan== 490):
+            if(scan== 390):
                 hw.setSS1_Off()             # EVSE disables d1/SS1 charge signal and CAN comms
                 
             sleep(0.030)             # wait for approx. scan time. ie 30mS sleep + 1mS? computation
