@@ -394,11 +394,11 @@ class hardwareInterface():
         self.evseCdMversion = 1             # CAN-ID 0x109 - EVSE CHAdeMO version (see codes above)
         self.evseStatus = 0x04              # charger status. 0x04 asserts connector locked (+0x20 shuts down)
         self.evseFault = False              # set True to assert charger fault and shut charging down
-        self.chargerVoltage = 0             # _actual_ voltage and current being delivered in response to the EV 0x102 (integer)
-        self.chargerCurrent = 0             # requests and the (simulated) charger response on each scan (integer)
+        self.chargerVoltage = 0             # _actual_ voltage and current being delivered in response to the EV 0x102
+        self.chargerCurrent = 0             # requests and the (simulated) charger response on each scan 
         
         self.voltage_out = 0.0              # the latest charger simulation output voltage and current values (floats)
-        self.current_out = 0.0              # these are saved in order to calculate the filtered outputs
+        self.current_out = 0.0              # these are saved in order to calculate the filtered outputs next time
                    
         # end of CHAdeMO current variables
 
@@ -665,13 +665,13 @@ class hardwareInterface():
         # construct and send CAN message 0x109
         # self.evseStatus = 0x04        # initialised to always report connector locked (adapter has no physical lock at present)
         if self.evseFault:              # setting this will shut down the charging loop...
-            self.evseStatus |= 0x20     # ...via setting Fault bit in evseStatus flags sent to EV
+            self.evseStatus |= 0x22     # ...via setting Fault and Stop bits in evseStatus flags sent to EV
         else:
-            self.evseStatus &= ~0x20    # ...or clearing Fault bit in evseStatus
+            self.evseStatus &= ~0x22    # ...or clearing Fault and Stop bits in evseStatus
                  
         cv_lo = int(self.chargerVoltage) & 0xFF
         cv_hi = int(self.chargerVoltage) >> 8
-        msg = can.Message(arbitration_id=0x109, data=[self.evseCdMversion, cv_lo, cv_hi, int(self.chargerCurrent), 0, self.evseStatus, 0, 0], is_extended_id=False)
+        msg = can.Message(arbitration_id=0x109, data=[self.evseCdMversion, cv_lo, cv_hi, self.chargerCurrent, 0, self.evseStatus, 0, 0], is_extended_id=False)
         self.canbus.send(msg)
 
 
@@ -763,7 +763,7 @@ if __name__ == "__main__":
     # a charging session, and are sent to the vehicle with CAN message 0x108 after the EV requirements have
     # been received via CAN messages 0x100, 0x101, and 0x102
     
-    hw.setChargerParameters(450, 135)       # Set Charger limits a little above Nissan Leaf requirements
+    hw.setChargerParameters(440, 135)       # Set Charger limits a little above Nissan Leaf requirements
     hw.setChargerVoltageAndCurrent(0, 0)    # set initial charger output voltage & current to zero
        
     # the following loop is structured so that at various points parameters can be changed, and the EV response
@@ -786,12 +786,13 @@ if __name__ == "__main__":
             else:
                 hw.setSS2_Off()
 
-            if(scan==525):                  # set EV current demand to zero
-                hw.evseFault = True         # shut charging down via 0x109 evseStatus bits
-                hw.setChargerVoltageAndCurrent(0, 0)
+            if(scan==525):                  # set EVSE fault and see what EV respone is
+                hw.evseFault = True         # shut charging down? via 0x109 evseStatus bits
 
-            if(scan== 530):
+            if(scan== 575):                 # brute force shutdown by disabling contactors
                 hw.setSS2_Off()             # EVSE disables d2/SS2 charge signal and EV contactors
+                
+            if(scan== 590):
                 hw.setSS1_Off()             # EVSE disables d1/SS1 charge signal and CAN comms
                 
             sleep(0.030)             # wait for approx. scan time. ie 30mS sleep + 1mS? computation
