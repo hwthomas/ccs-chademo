@@ -55,7 +55,8 @@ async def console_loop(ble: BLE_client):
     # await asyncio.sleep(2.00)           # delay before sending more commands. Just use handshake??
     await setup_elm327(ble)     # complete setup before starting keyboard loop
     print("\nStarting serial terminal loop...")
-    print("Type a line and press ENTER...\n>")
+    print("To quit, type CTRL-D (EOF)")
+    print("Type a Command and press ENTER...\n>")
     while True:
         # Wait until a line is typed and ENTER is pressed
         # Characters are echo'd to stdout as they are typed
@@ -108,7 +109,7 @@ async def ble_startup():
         await ble.disconnect()
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO)	   # logging.INFO / .DEBUG
+    logging.basicConfig(level=logging.INFO)    # logging.INFO / .DEBUG
     
     try:
         asyncio.run(ble_startup())
