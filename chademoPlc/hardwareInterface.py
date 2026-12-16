@@ -2,11 +2,11 @@
 # This hardware interface has been set up to use *only* the CHAdeMO interface, as required by the
 # Waveshare Raspberry Pi4 HAT RS485/CAN board.  It also uses the RPi.GPIO interface digital I/O.
 # 
-from pyPlcModes import *
-from time import sleep, time
-from configmodule import getConfigValue, getConfigValueBool
 import sys # For exit_on_session_end hack
 import os  # For os.system calls
+import time
+from pyPlcModes import *
+from configmodule import getConfigValue, getConfigValueBool
 from random import random
 from cableChecker import *
 
@@ -50,7 +50,7 @@ if (getConfigValue("charge_parameter_backend")=="chademo"):
         
     print("CAN-bus channel 'can0' opened successfully")
     # Allow some time for CAN to start up
-    sleep(1.0)
+    time.sleep(1.0)
 
 class hardwareInterface():
     def needsSerial(self):
@@ -170,12 +170,12 @@ class hardwareInterface():
 #
     def fireWdog(self, preDelay, postDelay, totalDelay): 
         squareTime = totalDelay - (preDelay + postDelay)
-        sleep(preDelay)
+        time.sleep(preDelay)
         tSq = 0
         sq = 0.002      # 2mS On and Off squarewave
         while(tSq <= squareTime):
             self.setWdog_On()
-            sleep(sq)
+            time.sleep(sq)
             self.setWdog_Off()
             sleep(sq)
             tSq += 2*sq
@@ -399,6 +399,7 @@ class hardwareInterface():
         
         self.voltage_out = 0.0              # the latest charger simulation output voltage and current values (floats)
         self.current_out = 0.0              # these are saved in order to calculate the filtered outputs next time
+        self.max_current = 2.0              # limit (perhaps to 0) simulated charger current
                    
         # end of CHAdeMO current variables
 
@@ -605,8 +606,8 @@ class hardwareInterface():
 
 
             if message.arbitration_id == 0x102:
-                self.lastReceptionTime = time()     # record time of CAN volts and current requests for timeout check
-                new_value = message.data[0]         # EV sends its CHAdeMO version in byte 0
+                self.lastReceptionTime = time.time()     # record time of CAN volts and current requests for timeout check
+                new_value = message.data[0]             # EV sends its CHAdeMO version in byte 0
                 if(self.evCdMversion != new_value):
                     self.addToTrace("0x102: evCdMversion = %X" % new_value)
                     self.evCdMversion = new_value
@@ -642,11 +643,11 @@ class hardwareInterface():
 
                 # send messages 0x108 and 0x109 (charger actual outputs) after 0x102 (EV charge loop requests) received
                 self.canSend0x108() 
-                sleep(0.002)        # wait 2mS
+                time.sleep(0.002)        # wait 2mS
                 self.canSend0x109()
  
         # if no CAN-ID 0x102 (chargeCurrentRequest) was received for over a second, time out and shut charging down
-        if self.lastReceptionTime < (time() - 1):
+        if self.lastReceptionTime < (time.time() - 1):
             if self.accuMaxCurrent != 0:
                 self.addToTrace("CHAdeMO: No current limit update for over 1s, setting current to 0")
             self.accuMaxCurrent = 0
@@ -727,6 +728,7 @@ class hardwareInterface():
             self.current_out = self.chargerCurrent * 0.9 + current_in * 0.1     # normal 10-sample filter
         else:
             self.current_out = self.chargerCurrent * 0.2 + current_in * 0.8     # more rapid shutdown
+        self.current_out = min(self.max_current, self.current_out)              # limit current output
 
         # estimate the charger output voltage from LBC battery volts + (current * internal resistance)
         internalResistance = 0.15      # calculated value based on DALA Nissan Leaf charging logs
@@ -743,7 +745,7 @@ pass    # end of class hardwareInterface
 # This specific 'addToTrace' function is used when hardwareInterface (test) class instance is created
 
 def hwAddToTrace(s):
-    currentTime_ms = round(time()*1000)
+    currentTime_ms = round(time.time()*1000)
     dT_ms = currentTime_ms - startTime_ms
     print("[" + str(dT_ms) + "ms] " + s)
 
@@ -753,9 +755,9 @@ if __name__ == "__main__":
     # to the EV to observe functional changes and timings as they occur. Once these have been observed
     # and understood, a simpler test function can be used
     
-    # sleep(20.0)     # Wait until ready for observing at car...
+    # time.sleep(20.0)     # Wait until ready for observing at car...
 
-    startTime_ms = round(time()*1000)       # start test clock
+    startTime_ms = round(time.time()*1000)       # start test clock
 
 
     print("Testing hardwareInterface for ~15s...")
@@ -802,7 +804,7 @@ if __name__ == "__main__":
             if(scan== 390):
                 hw.setSS1_Off()             # EVSE disables d1/SS1 charge signal and CAN comms
                 
-            sleep(0.030)             # wait for approx. scan time. ie 30mS sleep + 1mS? computation
+            time.sleep(0.030)             # wait for approx. scan time. ie 30mS sleep + 1mS? computation
 
     except KeyboardInterrupt:       # ctrl-C quits if all else fails!
             pass
